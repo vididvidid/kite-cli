@@ -3,6 +3,7 @@ use super::ato::{BasketKey, basket_key};
 use crate::tui::alerts::{self, Attribute, Operator};
 use crate::tui::data::Alert;
 use crate::tui::form::{ControlIntent, FormIssue, FormViewport};
+use crate::tui::text_input::TextInput;
 use crate::tui::ticket::{NumberEdit, edit_signed_numeric, step_signed_number};
 use crossterm::event::{KeyCode, KeyEvent};
 use kiteconnect::{AlertParams, AlertRhsType, AlertStatus, AlertType, BasketWrite};
@@ -15,8 +16,11 @@ fn alert_lhs_exchange<'a>(exchange: &'a str, segment: &str) -> &'a str {
     }
 }
 
+pub const MAX_ALERT_NAME_CHARS: usize = 100;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AlertFormFocus {
+    Name,
     Kind,
     Attribute,
     Level,
@@ -26,7 +30,8 @@ pub enum AlertFormFocus {
 }
 
 impl AlertFormFocus {
-    pub const ALL: [AlertFormFocus; 5] = [
+    pub const ALL: [AlertFormFocus; 6] = [
+        AlertFormFocus::Name,
         AlertFormFocus::Kind,
         AlertFormFocus::Attribute,
         AlertFormFocus::Level,
@@ -35,7 +40,7 @@ impl AlertFormFocus {
     ];
 
     fn cycle(self, delta: isize, ato: bool) -> Self {
-        let rows = if ato { &Self::ALL[..] } else { &Self::ALL[..4] };
+        let rows = if ato { &Self::ALL[..] } else { &Self::ALL[..5] };
         let index = rows
             .iter()
             .position(|focus| *focus == self)
@@ -59,7 +64,7 @@ pub struct AlertFormState {
     pub exchange: String,
     pub tradingsymbol: String,
 
-    pub name: String,
+    pub name: TextInput,
     pub instrument_token: u32,
     pub attribute: Attribute,
     pub level: String,
@@ -138,7 +143,7 @@ impl AlertFormState {
         if self.ato {
             &AlertFormFocus::ALL
         } else {
-            &AlertFormFocus::ALL[..4]
+            &AlertFormFocus::ALL[..5]
         }
     }
 
@@ -172,10 +177,6 @@ impl AlertFormState {
             self.viewport.scroll_to_end();
         }
         self.issue = Some(issue);
-    }
-
-    pub fn fail_at(&mut self, field: AlertFormFocus, message: &str) {
-        self.fail(FormIssue::at(field, message));
     }
 
     pub fn saves_enabled(&self) -> bool {
@@ -261,7 +262,7 @@ impl App {
         self.modals.push(Modal::Alert(Box::new(AlertFormState {
             exchange: alert_lhs_exchange(exchange, segment).to_string(),
 
-            name: tradingsymbol.to_string(),
+            name: tradingsymbol.into(),
             tradingsymbol: tradingsymbol.to_string(),
             instrument_token: token,
             attribute,
@@ -342,10 +343,11 @@ impl App {
             tradingsymbol: alert.lhs_tradingsymbol.clone(),
 
             name: if alert.name.is_empty() {
-                alert.lhs_tradingsymbol.clone()
+                alert.lhs_tradingsymbol.as_str()
             } else {
-                alert.name.clone()
-            },
+                alert.name.as_str()
+            }
+            .into(),
             instrument_token: token,
             attribute,
             level: alert.rhs_constant.to_string(),
@@ -397,6 +399,12 @@ impl App {
                 }
                 KeyCode::PageUp => state.viewport.page(-1),
                 KeyCode::PageDown => state.viewport.page(1),
+                _ if state.focus == AlertFormFocus::Name => {
+                    if state.name.key(key) {
+                        state.clear_issue(AlertFormFocus::Name);
+                    }
+                    state.viewport.request_reveal();
+                }
                 _ => {}
             }
             self.modals.push(Modal::Alert(state));
@@ -426,9 +434,6 @@ impl App {
             KeyCode::Esc => return self.close_alert_draft(state),
             KeyCode::Tab => state.focus_field(state.focus.cycle(1, state.ato)),
             KeyCode::BackTab => state.focus_field(state.focus.cycle(-1, state.ato)),
-            KeyCode::Enter if state.level.trim().is_empty() => {
-                state.fail_at(AlertFormFocus::Level, "Enter a level to alert on.");
-            }
             KeyCode::Enter => match self.stage_entered_alert_level(&mut state) {
                 Ok(()) if state.stage == AlertFormStage::Edit => return,
                 Ok(()) => {}
@@ -449,7 +454,7 @@ impl App {
                 state.viewport.request_reveal();
             }
             KeyCode::Left | KeyCode::Right | KeyCode::Char(' ')
-                if state.focus != AlertFormFocus::Level =>
+                if !matches!(state.focus, AlertFormFocus::Name | AlertFormFocus::Level) =>
             {
                 let intent = if key.code == KeyCode::Left {
                     ControlIntent::Previous
@@ -459,19 +464,7 @@ impl App {
                 let focus = state.focus;
                 self.select_alert(&mut state, focus, intent);
             }
-            code if state.focus == AlertFormFocus::Level => {
-                if !state.level_edited && matches!(code, KeyCode::Char(_)) {
-                    state.level.clear();
-                }
-                let before = state.level.clone();
-                edit_signed_numeric(&mut state.level, code);
-                if state.level != before {
-                    state.level_edited = true;
-                    state.clear_issue(AlertFormFocus::Level);
-                    state.viewport.request_reveal();
-                }
-            }
-            _ => {}
+            _ => edit_alert_field(key, &mut state),
         }
         self.modals.push(Modal::Alert(state));
     }
@@ -507,6 +500,24 @@ impl App {
         state: &AlertFormState,
     ) -> Result<f64, FormIssue<AlertFormFocus>> {
         self.check_edited_alert(state)?;
+        if state.name.trim().is_empty() {
+            return Err(FormIssue::at(
+                AlertFormFocus::Name,
+                "Enter a name for this alert.",
+            ));
+        }
+        if state.name.chars().count() > MAX_ALERT_NAME_CHARS {
+            return Err(FormIssue::at(
+                AlertFormFocus::Name,
+                format!("Name can be at most {MAX_ALERT_NAME_CHARS} characters."),
+            ));
+        }
+        if state.level.trim().is_empty() {
+            return Err(FormIssue::at(
+                AlertFormFocus::Level,
+                "Enter a level to alert on.",
+            ));
+        }
         let level = state
             .level
             .trim()
@@ -604,10 +615,34 @@ impl App {
                     state.basket_selected = index;
                 }
             }
-            AlertFormFocus::Level => {}
+            AlertFormFocus::Name | AlertFormFocus::Level => {}
         }
     }
 }
+fn edit_alert_field(key: KeyEvent, state: &mut AlertFormState) {
+    match state.focus {
+        AlertFormFocus::Name => {
+            if state.name.key(key) {
+                state.clear_issue(AlertFormFocus::Name);
+            }
+            state.viewport.request_reveal();
+        }
+        AlertFormFocus::Level => {
+            if !state.level_edited && matches!(key.code, KeyCode::Char(_)) {
+                state.level.clear();
+            }
+            let before = state.level.clone();
+            edit_signed_numeric(&mut state.level, key.code);
+            if state.level != before {
+                state.level_edited = true;
+                state.clear_issue(AlertFormFocus::Level);
+                state.viewport.request_reveal();
+            }
+        }
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::super::test_support::{
@@ -1159,5 +1194,84 @@ mod tests {
         instrument_rhs.rhs_type = "instrument".into();
         app.open_alert_edit(&instrument_rhs);
         assert!(app.modals.is_empty());
+    }
+
+    #[test]
+    fn alert_name_can_be_edited_with_cursor_and_paste() {
+        let mut app = test_app();
+        let mut alert = server_alert("INFY", "NSE", ">=", 110.0);
+        alert.name = "old name".into();
+        app.set_alerts(vec![alert.clone()]);
+        app.open_alert_edit(&alert);
+
+        app.on_key(char_key_code(KeyCode::BackTab));
+        let Some(Modal::Alert(state)) = app.modals.last() else {
+            panic!("the form must be open");
+        };
+        assert_eq!(state.focus, AlertFormFocus::Name);
+
+        app.on_key(char_key_code(KeyCode::Home));
+        for _ in 0..3 {
+            app.on_key(char_key_code(KeyCode::Delete));
+        }
+        for ch in "new".chars() {
+            app.on_key(char_key(ch));
+        }
+        let Some(Modal::Alert(state)) = app.modals.last() else {
+            panic!("the form must stay open");
+        };
+        assert_eq!(state.name, "new name");
+
+        app.on_event(crate::tui::event::AppEvent::Paste("!\n".into()));
+        let Some(Modal::Alert(state)) = app.modals.last() else {
+            panic!("paste with newline must not submit the form");
+        };
+        assert_eq!(state.name, "new! name");
+        assert_eq!(state.params(110.0).name, "new! name");
+    }
+
+    #[test]
+    fn alert_name_refuses_blank_and_overlong_names() {
+        let mut app = test_app();
+        let mut state = alert_form(
+            100,
+            Attribute::LastTradedPrice,
+            Operator::GreaterThanOrEqual,
+        );
+        state.level = "110".into();
+        state.name = "   ".into();
+        app.modals.push(Modal::Alert(state));
+        app.on_key(char_key_code(KeyCode::Enter));
+        let Some(Modal::Alert(state)) = app.modals.last() else {
+            panic!("blank name must keep the form open");
+        };
+        assert_eq!(state.focus, AlertFormFocus::Name);
+        assert_eq!(issue_message(state), Some("Enter a name for this alert."));
+
+        app.on_key(char_key('a'));
+        let Some(Modal::Alert(state)) = app.modals.last() else {
+            panic!("editing name must keep the form open");
+        };
+        assert_eq!(issue_message(state), None);
+
+        app.modals.clear();
+        let mut state = alert_form(
+            100,
+            Attribute::LastTradedPrice,
+            Operator::GreaterThanOrEqual,
+        );
+        state.level = "110".into();
+        state.name = "x".repeat(super::MAX_ALERT_NAME_CHARS + 1).into();
+        app.modals.push(Modal::Alert(state));
+        app.on_key(char_key_code(KeyCode::Enter));
+        let Some(Modal::Alert(state)) = app.modals.last() else {
+            panic!("overlong name must keep the form open");
+        };
+        assert_eq!(state.focus, AlertFormFocus::Name);
+        assert!(
+            issue_message(state).is_some_and(|msg| msg.contains("100 characters")),
+            "{:?}",
+            state.issue
+        );
     }
 }

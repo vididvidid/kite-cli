@@ -16,6 +16,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Set or change the name of an alert in the TUI alert form, with a cursor that moves and stays in view. New alerts took the instrument's symbol as their name, and editing an alert could not rename it.
 - When Kite refuses a sign-in because of its API key, `kite` says where the key was set: `KITE_API_KEY` or `config.json`. A key left there for another app looked like a problem with the sign-in.
 - Instrument search, the command palette and the theme filter in the TUI have a cursor: `←`, `→`, `Home`, `End` and `Delete` work, and typing goes in at the cursor. Only `Backspace` at the end worked. `Delete` works in the note editor too.
 - The fields of the TUI sign-in screen have the same cursor, so you can correct a user ID, password or code in the middle.

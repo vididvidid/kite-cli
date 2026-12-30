@@ -16,6 +16,7 @@ pub const CONTROL_COLUMN: u16 = MARKER_WIDTH + LABEL_WIDTH + GAP_WIDTH;
 /// Room for the start of a title, which says what a review does.
 const MIN_CONTENT_WIDTH: u16 = 16;
 pub const WELL_WIDTH: u16 = 16;
+pub const TEXT_WIDTH: u16 = 36;
 const CHROME_ROWS: u16 = 7;
 const NARROW_WIDTH: u16 = 72;
 const WIDE_WIDTH: u16 = 88;
@@ -216,6 +217,7 @@ impl Segment {
 #[derive(Debug, Clone)]
 pub enum Control {
     Well { value: String, width: u16 },
+    Text(TextInput),
     Segments(Vec<Segment>),
     Carousel(String),
     Fixed(String),
@@ -239,6 +241,16 @@ impl FormRow {
                 value: value.to_string(),
                 width: WELL_WIDTH,
             },
+            focused,
+            issue: None,
+        }
+    }
+
+    pub fn text(field: ModalField, label: &'static str, input: &TextInput, focused: bool) -> Self {
+        Self {
+            field: Some(field),
+            label,
+            control: Control::Text(input.clone()),
             focused,
             issue: None,
         }
@@ -591,6 +603,33 @@ fn place_list_row(rows: &mut Vec<PlacedRow>, row: &ListRow, content: u16) {
     }
 }
 
+fn text_spans(input: &TextInput, width: u16, focused: bool, failed: bool) -> Vec<Span<'static>> {
+    let bracket = if failed {
+        Style::default().fg(format::error())
+    } else if focused {
+        Style::default().fg(format::accent())
+    } else {
+        format::border_style()
+    };
+    let room = width.saturating_sub(2).max(1);
+    let mut spans = vec![Span::styled("[", bracket)];
+    if focused {
+        let value = input.spans(room);
+        let used: usize = value
+            .iter()
+            .map(|span| format::display_width(&span.content))
+            .sum();
+        spans.extend(value);
+        spans.push(Span::raw(
+            " ".repeat(usize::from(room).saturating_sub(used)),
+        ));
+    } else {
+        spans.push(Span::raw(format::pad_or_clip(input, usize::from(room))));
+    }
+    spans.push(Span::styled("]", bracket));
+    spans
+}
+
 fn well_spans(value: &str, width: u16, focused: bool, failed: bool) -> Vec<Span<'static>> {
     let bracket = if failed {
         Style::default().fg(format::error())
@@ -864,6 +903,10 @@ fn place_control(
         Control::Well { value, width } => {
             let width = (*width).min(available.max(2));
             spans.extend(well_spans(value, width, row.focused, row.issue.is_some()));
+        }
+        Control::Text(input) => {
+            let width = TEXT_WIDTH.min(available.max(2));
+            spans.extend(text_spans(input, width, row.focused, row.issue.is_some()));
         }
         Control::Segments(options) => {
             let (segment_spans, hits) = segment_spans(options, row.focused);

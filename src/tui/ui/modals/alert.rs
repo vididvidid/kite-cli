@@ -275,6 +275,15 @@ fn alert_edit_items(state: &AlertFormState, wide: bool) -> Vec<forms::FormItem> 
     let focus = state.focus;
     let issue_for = |field: AlertFormFocus| forms::issue_for(state.issue.as_ref(), field);
     items.push(forms::FormItem::Section("Condition".to_string()));
+    items.push(forms::FormItem::Row(
+        forms::FormRow::text(
+            ModalField::Alert(AlertFormFocus::Name),
+            "Name",
+            &state.name,
+            focus == AlertFormFocus::Name,
+        )
+        .issue(issue_for(AlertFormFocus::Name)),
+    ));
     let ineligible = state.ato_ineligible_reason();
     items.push(forms::FormItem::Row(
         forms::FormRow::segments(
@@ -386,6 +395,7 @@ mod render_tests {
 | Current Last price 1,500.00 | server alert                           |
 +----------------------------------------------------------------------+
 | Condition                                                            |
+|           Name  [INFY                              ]                 |
 |           Type  [*Simple | ATO ]                                     |
 |      Attribute  [< Last price >]                                     |
 | >        Level  [_             ]                                     |
@@ -400,7 +410,7 @@ mod render_tests {
 +----------------------------------------------------------------------+
 ",
         );
-        assert_eq!(rect_tuple(modal_rect(&app)), (4, 4, 72, 16));
+        assert_eq!(rect_tuple(modal_rect(&app)), (4, 3, 72, 17));
 
         assert_mockup(
             &modal_ascii(120, 35, |frame| draw_alert(frame, &state, &app)),
@@ -409,6 +419,7 @@ mod render_tests {
 | Current Last price 1,500.00 | server alert                                           |
 +--------------------------------------------------------------------------------------+
 | Condition                                                                            |
+|           Name  [INFY                              ]                                 |
 |           Type  [*Simple | ATO ]                                                     |
 |      Attribute  [< Last price >]                                                     |
 | >        Level  [_             ]                                                     |
@@ -424,7 +435,7 @@ mod render_tests {
 +--------------------------------------------------------------------------------------+
 ",
         );
-        assert_eq!(rect_tuple(modal_rect(&app)), (16, 9, 88, 17));
+        assert_eq!(rect_tuple(modal_rect(&app)), (16, 8, 88, 18));
     }
 
     #[test]
@@ -438,6 +449,7 @@ mod render_tests {
 | Current Last price 1,500.00 | server alert with orders               |
 +----------------------------------------------------------------------+
 | Condition                                                            |
+|           Name  [INFY                              ]                 |
 |           Type  [ Simple |*ATO ]                                     |
 |      Attribute  [< Last price >]                                     |
 |          Level  [1510.00       ]                                     |
@@ -448,7 +460,6 @@ mod render_tests {
 |     ! This form cannot edit this saved order.                        |
 | Tab returns to fields; Enter there reviews the save.                 |
 | Saving can arm orders on your Kite account.                          |
-|                                                                      |
 |                                                                      |
 |                                                                      |
 |                                                                      |
@@ -467,6 +478,7 @@ mod render_tests {
 | Current Last price 1,500.00 | server alert with orders                               |
 +--------------------------------------------------------------------------------------+
 | Condition                                                                            |
+|           Name  [INFY                              ]                                 |
 |           Type  [ Simple |*ATO ]                                                     |
 |      Attribute  [< Last price >]                                                     |
 |          Level  [1510.00       ]                                                     |
@@ -480,7 +492,6 @@ mod render_tests {
 |                                                                                      |
 | Order count includes preserved items.                                                |
 | Review lists every armed and removed order.                                          |
-|                                                                                      |
 |                                                                                      |
 |                                                                                      |
 |                                                                                      |

@@ -40,6 +40,11 @@ impl App {
         if matches!(
             self.modals.last(),
             Some(Modal::Search(_) | Modal::Palette(_) | Modal::ThemePicker(_))
+        ) || matches!(
+            self.modals.last(),
+            Some(Modal::Alert(state))
+                if state.stage == super::AlertFormStage::Edit
+                    && state.focus == super::AlertFormFocus::Name
         ) {
             for character in text
                 .split(['\r', '\n'])

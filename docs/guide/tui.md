@@ -335,7 +335,7 @@ Press `g` on a Watch or Holdings row to open the Good Till Triggered (GTT) ticke
 
 - Press `a` on a Watch row, a Positions row, or the focused leg of the Option Chain to open the alert form for that instrument. On the Holdings pane, press `B` (since `a` triggers CDSL authorisation).
 - Pressing `a` on the Alerts pane, running `:alert` in the command palette, or selecting **New alert…** in the `Ctrl-K` menu prompts you to pick an instrument first. Running `:alert SYMBOL` opens the alert form for `SYMBOL` directly.
-- Choose the `Attribute`, `Operator`, and `Level`. Use `↑`/`↓` to step the level by tick size, `Space` or `←`/`→` to change selector values, `Enter` to save, and `Esc` to cancel.
+- Choose the `Name`, `Attribute`, `Operator`, and `Level`. `Name` defaults to the trading symbol on new alerts and the saved name when editing (1–100 characters, editable with `←`/`→`, `Home`/`End`, `Backspace`, and `Delete`). Use `↑`/`↓` to step the level by tick size, `Space` or `←`/`→` to change selector values, `Enter` to save, and `Esc` to cancel.
   - For a **Simple** alert, pressing `Enter` creates or updates the alert on your account immediately without a separate confirmation screen.
   - For an **ATO** alert, pressing `Enter` opens a mandatory review screen first (see [Alert to order (ATO)](#alert-to-order-ato)).
 - The `Level` field initialises to the attribute's current value and tracks live ticks until you edit it; typing a digit replaces the pre-filled number.
